@@ -22,34 +22,97 @@ export default function PipelineView({ onStatusChange }) {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight
   }, [logs])
 
-  async function startPipeline() {
+  const DEMO_LOGS = [
+    { type: "info", message: "Writing alpha7_nacr_ecd.fasta (237 residues)..." },
+    { type: "info", message: "Writing amyloid_beta42.fasta (42 residues)..." },
+    { type: "success", message: "Sequence prep complete" },
+    { type: "info", message: "Loading ESMFold model on GPU..." },
+    { type: "info", message: "Folding alpha7_nacr_ecd (238 residues)..." },
+    { type: "success", message: "alpha7 nAChR pLDDT: 31.16 (5.4s)" },
+    { type: "info", message: "Folding amyloid_beta42 (42 residues)..." },
+    { type: "success", message: "amyloid_beta42 pLDDT: 38.96 (0.9s)" },
+    { type: "success", message: "ESMFold complete" },
+    { type: "info", message: "Writing Boltz-2 YAML input..." },
+    { type: "info", message: "Running 200 diffusion steps x 5 samples..." },
+    { type: "success", message: "Best ipTM: 0.401" },
+    { type: "success", message: "Composite score: 0.393" },
+    { type: "success", message: "Boltz-2 complete" },
+    { type: "info", message: "Preparing Tropisetron 3D conformer..." },
+    { type: "info", message: "MW: 284.4  LogP: 2.81  Lipinski: PASS" },
+    { type: "info", message: "Using 3SQ6 crystal structure as receptor" },
+    { type: "info", message: "Running AutoDock Vina (exhaustiveness=16)..." },
+    { type: "success", message: "Best affinity: -7.93 kcal/mol" },
+    { type: "success", message: "Docking complete" },
+  ]
+
+  async function runDemo() {
     setLogs([])
     setSteps(STEPS.map(s => ({ ...s, status: "idle" })))
     setRunning(true)
     onStatusChange("running")
-    await axios.post(`${API}/api/pipeline/run`, { demo })
-    const es = new EventSource(`${API}/api/pipeline/stream`)
-    esRef.current = es
-    es.onmessage = (e) => {
-      const data = JSON.parse(e.data)
-      if (data.message === "PIPELINE_COMPLETE") {
-        setRunning(false)
-        onStatusChange("complete")
-        setSteps(STEPS.map(s => ({ ...s, status: "done" })))
-        es.close()
-        return
-      }
-      setLogs(prev => [...prev, data])
-      const msg = data.message.toLowerCase()
-      if (msg.includes("esmfold") || msg.includes("esm")) {
-        setSteps(prev => prev.map(s => s.id === 2 ? { ...s, status: "running" } : s.id === 1 ? { ...s, status: "done" } : s))
-      } else if (msg.includes("boltz")) {
-        setSteps(prev => prev.map(s => s.id === 3 ? { ...s, status: "running" } : s.id === 2 ? { ...s, status: "done" } : s))
-      } else if (msg.includes("docking") || msg.includes("vina") || msg.includes("tropisetron")) {
-        setSteps(prev => prev.map(s => s.id === 4 ? { ...s, status: "running" } : s.id === 3 ? { ...s, status: "done" } : s))
+    const stepTriggers = [
+      { idx: 0, trigger: "sequence prep complete" },
+      { idx: 1, trigger: "esmfold complete" },
+      { idx: 2, trigger: "boltz-2 complete" },
+      { idx: 3, trigger: "docking complete" },
+    ]
+    let currentStep = 0
+    setSteps(prev => prev.map((s, i) => i === 0 ? { ...s, status: "running" } : s))
+    for (const log of DEMO_LOGS) {
+      await new Promise(r => setTimeout(r, 400))
+      setLogs(prev => [...prev, log])
+      const msg = log.message.toLowerCase()
+      if (msg.includes("sequence prep complete")) {
+        setSteps(prev => prev.map((s, i) => i === 0 ? { ...s, status: "done" } : i === 1 ? { ...s, status: "running" } : s))
+      } else if (msg.includes("esmfold complete")) {
+        setSteps(prev => prev.map((s, i) => i === 1 ? { ...s, status: "done" } : i === 2 ? { ...s, status: "running" } : s))
+      } else if (msg.includes("boltz-2 complete")) {
+        setSteps(prev => prev.map((s, i) => i === 2 ? { ...s, status: "done" } : i === 3 ? { ...s, status: "running" } : s))
+      } else if (msg.includes("docking complete")) {
+        setSteps(prev => prev.map((s, i) => i === 3 ? { ...s, status: "done" } : s))
       }
     }
-    es.onerror = () => { setRunning(false); es.close() }
+    setRunning(false)
+    onStatusChange("complete")
+  }
+
+  async function startPipeline() {
+    if (demo) {
+      runDemo()
+      return
+    }
+    setLogs([])
+    setSteps(STEPS.map(s => ({ ...s, status: "idle" })))
+    setRunning(true)
+    onStatusChange("running")
+    try {
+      await axios.post(`${API}/api/pipeline/run`, { demo })
+      const es = new EventSource(`${API}/api/pipeline/stream`)
+      esRef.current = es
+      es.onmessage = (e) => {
+        const data = JSON.parse(e.data)
+        if (data.message === "PIPELINE_COMPLETE") {
+          setRunning(false)
+          onStatusChange("complete")
+          setSteps(STEPS.map(s => ({ ...s, status: "done" })))
+          es.close()
+          return
+        }
+        setLogs(prev => [...prev, data])
+        const msg = data.message.toLowerCase()
+        if (msg.includes("esmfold") || msg.includes("esm")) {
+          setSteps(prev => prev.map(s => s.id === 2 ? { ...s, status: "running" } : s.id === 1 ? { ...s, status: "done" } : s))
+        } else if (msg.includes("boltz")) {
+          setSteps(prev => prev.map(s => s.id === 3 ? { ...s, status: "running" } : s.id === 2 ? { ...s, status: "done" } : s))
+        } else if (msg.includes("docking") || msg.includes("vina") || msg.includes("tropisetron")) {
+          setSteps(prev => prev.map(s => s.id === 4 ? { ...s, status: "running" } : s.id === 3 ? { ...s, status: "done" } : s))
+        }
+      }
+      es.onerror = () => { setRunning(false); es.close() }
+    } catch(e) {
+      setLogs([{ type: "error", message: "Backend not available - enable demo mode" }])
+      setRunning(false)
+    }
   }
 
   async function stopPipeline() {
