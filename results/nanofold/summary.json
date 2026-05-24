@@ -1,0 +1,12 @@
+{
+  "alpha7_nacr_ecd": {
+    "mean_plddt": 31.26,
+    "time_sec": 5.4,
+    "status": "low_confidence"
+  },
+  "amyloid_beta42": {
+    "mean_plddt": 38.92,
+    "time_sec": 1.2,
+    "status": "low_confidence"
+  }
+}

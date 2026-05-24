@@ -1,0 +1,14 @@
+{
+  "best_affinity_kcal_mol": -7.91,
+  "molecule": "tropisetron",
+  "receptor": "3SQ6 crystal structure",
+  "mw": 284.4,
+  "logp": 2.81,
+  "hbd": 1,
+  "hba": 3,
+  "tpsa": 45.3,
+  "lipinski_violations": 0,
+  "lipinski_status": "pass",
+  "docking_status": "pass",
+  "interpretation": "Good lead - binds stronger than endogenous acetylcholine at orthosteric site"
+}
